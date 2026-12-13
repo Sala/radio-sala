@@ -13,8 +13,7 @@ export default {
 </script>
 
 <template>
-  <section class="page">
-    <p class="kicker listen-kicker">Listen only</p>
+  <section class="page listen-page">
     <OnAir
       :key="id"
       :snapshot-path="'/api/listen/' + id"

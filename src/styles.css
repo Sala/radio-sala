@@ -149,7 +149,44 @@ h2 { font-size: 1rem; letter-spacing: 0.08em; text-transform: uppercase; color: 
 .share-row input { flex: 1; }
 .listen-kicker { margin-bottom: 0.75rem; }
 .page { display: grid; gap: 1rem; }
+.listen-page { justify-items: stretch; }
 .tuning { color: var(--muted); }
+.live-banner {
+  width: min(100%, 880px);
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 0.85rem 1rem;
+  background: rgba(0, 0, 0, 0.28);
+}
+.live-banner.on {
+  border-color: rgba(61, 255, 226, 0.45);
+}
+.live-dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-top: 0.35rem;
+  border-radius: 50%;
+  background: #ff8aa8;
+  flex: 0 0 auto;
+}
+.live-banner.on .live-dot {
+  background: var(--teal);
+}
+.live-title {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.82rem;
+}
+.live-detail {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+}
 .settings .allowlist { margin-top: 1.75rem; }
 .allowlist-list {
   list-style: none;

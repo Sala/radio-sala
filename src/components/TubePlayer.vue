@@ -26,6 +26,7 @@ export default {
     playing: { type: Boolean, default: false },
     positionSeconds: { type: Number, default: 0 },
     anchorMs: { type: Number, default: 0 },
+    skewMs: { type: Number, default: 0 },
     listenOnly: { type: Boolean, default: false },
     frozen: { type: Boolean, default: false },
   },
@@ -65,6 +66,9 @@ export default {
     anchorMs() {
       this.apply();
     },
+    skewMs() {
+      if (this.listenOnly) this.apply();
+    },
   },
   methods: {
     async boot() {
@@ -80,7 +84,7 @@ export default {
           modestbranding: "1",
           playsinline: "1",
           autoplay: "0",
-          controls: "1",
+          controls: this.listenOnly ? "0" : "1",
         });
         frame.referrerPolicy = "strict-origin-when-cross-origin";
         frame.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
@@ -112,13 +116,44 @@ export default {
         this.problem = error instanceof Error ? error.message : "The YouTube player did not start.";
       }
     },
+    serverNow() {
+      return Date.now() - this.skewMs;
+    },
     desiredSeconds() {
       if (this.frozen) return 0;
-      const running = this.playing && this.anchorMs > 0 ? Math.max(0, (Date.now() - this.anchorMs) / 1000) : 0;
+      const running = this.playing && this.anchorMs > 0
+        ? Math.max(0, (this.serverNow() - this.anchorMs) / 1000)
+        : 0;
       return Math.max(0, this.positionSeconds + running);
+    },
+    syncGuest(forceSeek) {
+      if (!this.player || !this.ready || !this.videoId || this.frozen) return;
+      const data = this.player.getVideoData ? this.player.getVideoData() : null;
+      const currentId = data && data.video_id ? data.video_id : "";
+      const desired = this.desiredSeconds();
+      if (currentId !== this.videoId) {
+        if (this.playing) this.player.loadVideoById({ videoId: this.videoId, startSeconds: desired });
+        else this.player.cueVideoById({ videoId: this.videoId, startSeconds: desired });
+        this.appliedToken = this.token;
+        return;
+      }
+      const state = this.player.getPlayerState();
+      const current = this.player.getCurrentTime();
+      if (this.playing && state !== window.YT.PlayerState.PLAYING && state !== window.YT.PlayerState.BUFFERING) {
+        this.player.playVideo();
+      }
+      if (!this.playing && state === window.YT.PlayerState.PLAYING) this.player.pauseVideo();
+      if (Number.isFinite(current) && (forceSeek || Math.abs(current - desired) > 1.25)) {
+        this.player.seekTo(desired, true);
+      }
+      this.appliedToken = this.token;
     },
     apply() {
       if (!this.player || !this.ready || !this.player.loadVideoById) return;
+      if (this.listenOnly) {
+        this.syncGuest(this.appliedToken !== this.token);
+        return;
+      }
       const data = this.player.getVideoData ? this.player.getVideoData() : null;
       const currentId = data && data.video_id ? data.video_id : "";
       if (this.videoId && (currentId !== this.videoId || this.appliedToken !== this.token)) {
@@ -149,23 +184,7 @@ export default {
     follow() {
       if (!this.player || !this.ready || !this.videoId || this.frozen) return;
       if (this.listenOnly) {
-        const data = this.player.getVideoData ? this.player.getVideoData() : null;
-        const currentId = data && data.video_id ? data.video_id : "";
-        const desired = this.desiredSeconds();
-        if (currentId !== this.videoId) {
-          const startSeconds = desired;
-          if (this.playing) this.player.loadVideoById({ videoId: this.videoId, startSeconds });
-          else this.player.cueVideoById({ videoId: this.videoId, startSeconds });
-          this.appliedToken = this.token;
-          return;
-        }
-        const state = this.player.getPlayerState();
-        const current = this.player.getCurrentTime();
-        if (this.playing && state !== window.YT.PlayerState.PLAYING && state !== window.YT.PlayerState.BUFFERING) {
-          this.player.playVideo();
-        }
-        if (!this.playing && state === window.YT.PlayerState.PLAYING) this.player.pauseVideo();
-        if (Number.isFinite(current) && Math.abs(current - desired) > 2.5) this.player.seekTo(desired, true);
+        this.syncGuest(false);
         return;
       }
       this.ticks += 1;

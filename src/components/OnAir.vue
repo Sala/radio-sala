@@ -24,6 +24,8 @@ export default {
       beat: 0,
       audioBlocked: false,
       refusedId: "",
+      skewMs: 0,
+      socketLive: false,
     };
   },
   computed: {
@@ -36,7 +38,7 @@ export default {
     token() {
       if (!this.clock) return "";
       const id = this.clock.item.kind === "song" ? this.clock.item.videoId : "break";
-      return `${id}:${this.clock.anchorMs}`;
+      return `${id}:${this.clock.anchorMs}:${Math.round(this.clock.positionSeconds * 10)}`;
     },
     videoPlaying() {
       return Boolean(this.clock && this.clock.item.kind === "song" && this.clock.status === "playing");
@@ -66,6 +68,26 @@ export default {
       if (!this.clock || !Array.isArray(this.clock.played)) return [];
       return this.clock.played;
     },
+    listeningLive() {
+      return this.listenOnly && this.socketLive && Boolean(this.clock) && !this.problem;
+    },
+    liveLabel() {
+      if (!this.listenOnly) return this.clock && this.clock.item.kind === "break" ? "DJ break" : "On air";
+      if (this.problem) return "Listen link";
+      if (!this.clock) return "Tuning in";
+      if (this.listeningLive) return "Listening live";
+      return "Reconnecting";
+    },
+    liveDetail() {
+      if (!this.listenOnly || !this.clock) return "";
+      if (this.listeningLive) {
+        const when = this.clock.item.kind === "break"
+          ? `${this.clock.djName} is talking`
+          : `${this.clock.djName} · ${this.formatTime(this.shownSeconds)}`;
+        return `You're hearing the same station as the host. ${when}.`;
+      }
+      return "The live link dropped. Trying to catch the station again…";
+    },
   },
   watch: {
     clock() {
@@ -83,17 +105,26 @@ export default {
     if (this.socket) this.socket.close();
   },
   methods: {
+    formatTime(total) {
+      const seconds = Math.max(0, Math.floor(total));
+      const minutes = Math.floor(seconds / 60);
+      const rest = String(seconds % 60).padStart(2, "0");
+      return `${minutes}:${rest}`;
+    },
     async open() {
       const snapshot = await requestJson(this.snapshotPath);
       if (!snapshot.ok) {
         this.problem = snapshot.body && snapshot.body.error ? snapshot.body.error : "The station did not answer.";
         return;
       }
-      this.takeClock(snapshot.body.clock);
+      this.takeClock(snapshot.body.clock, snapshot.body.serverNowMs);
       this.connect();
     },
-    takeClock(clock) {
+    takeClock(clock, serverNowMs) {
       if (!clock) return;
+      if (typeof serverNowMs === "number" && Number.isFinite(serverNowMs)) {
+        this.skewMs = Date.now() - serverNowMs;
+      }
       if (clock.item && clock.item.kind === "song") this.lastSongId = clock.item.videoId;
       this.clock = clock;
       this.shownSeconds = this.extrapolated();
@@ -103,6 +134,10 @@ export default {
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       const socket = new WebSocket(`${protocol}//${window.location.host}${this.socketPath}`);
       this.socket = socket;
+      this.socketLive = false;
+      socket.onopen = () => {
+        if (this.socket === socket) this.socketLive = true;
+      };
       socket.onmessage = (event) => {
         let body = null;
         try {
@@ -113,20 +148,23 @@ export default {
         if (body.type === "rejected") {
           this.problem = body.error || "This link is listen-only.";
           this.stopRetry = true;
+          this.socketLive = false;
           socket.close();
           return;
         }
-        if (body.type === "state") this.takeClock(body.clock);
+        if (body.type === "state") this.takeClock(body.clock, body.serverNowMs);
       };
       socket.onclose = () => {
+        if (this.socket === socket) this.socketLive = false;
         if (this.gone || this.stopRetry || this.socket !== socket) return;
         this.retry = window.setTimeout(() => this.connect(), 1500);
       };
     },
     extrapolated() {
       if (!this.clock) return 0;
+      const now = Date.now() - this.skewMs;
       const running = this.clock.status === "playing"
-        ? Math.max(0, (Date.now() - this.clock.anchorMs) / 1000)
+        ? Math.max(0, (now - this.clock.anchorMs) / 1000)
         : 0;
       return Math.min(this.clock.item.durationSeconds, this.clock.positionSeconds + running);
     },
@@ -186,7 +224,7 @@ export default {
         }, { once: true });
       }
       const target = this.extrapolated();
-      if (!srcChanged && audio.readyState >= 1 && Math.abs(audio.currentTime - target) > 2.5 && (chase || this.listenOnly)) {
+      if (!srcChanged && audio.readyState >= 1 && Math.abs(audio.currentTime - target) > 1.25 && (chase || this.listenOnly)) {
         audio.currentTime = target;
       }
       if (this.clock.status === "playing") {
@@ -218,10 +256,18 @@ export default {
 
 <template>
   <section v-if="clock" class="stage">
+    <div v-if="listenOnly" class="live-banner" :class="{ on: listeningLive }">
+      <span class="live-dot" aria-hidden="true"></span>
+      <div>
+        <p class="live-title">{{ liveLabel }}</p>
+        <p class="live-detail">{{ liveDetail }}</p>
+      </div>
+    </div>
     <div class="now">
-      <p class="kicker">{{ clock.item.kind === "break" ? "DJ break" : "On air" }}</p>
+      <p class="kicker">{{ liveLabel }}</p>
       <h1>{{ headline }}</h1>
       <p class="by">{{ subline }}</p>
+      <p v-if="clock.item.kind === 'song'" class="readout">{{ formatTime(shownSeconds) }} / {{ formatTime(clock.item.durationSeconds) }}</p>
       <button v-if="!listenOnly" type="button" class="next" @click="skip">Next</button>
     </div>
     <TubePlayer
@@ -232,6 +278,7 @@ export default {
       :playing="videoPlaying"
       :position-seconds="clock.positionSeconds"
       :anchor-ms="clock.anchorMs"
+      :skew-ms="skewMs"
       :listen-only="listenOnly"
       :frozen="frozen"
       @transport="onTransport"
@@ -267,5 +314,5 @@ export default {
     <p v-if="problem" class="problem">{{ problem }}</p>
   </section>
   <p v-else-if="problem" class="problem panel">{{ problem }}</p>
-  <p v-else class="tuning">Tuning the station…</p>
+  <p v-else class="tuning">{{ listenOnly ? "Tuning into the live station…" : "Tuning the station…" }}</p>
 </template>
