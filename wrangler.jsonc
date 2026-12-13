@@ -23,7 +23,12 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    // Worker runs first on every path so the IP gate covers SPA + listen routes too.
+    "run_worker_first": true
+  },
+  "vars": {
+    // Comma-separated. Add more IPs here (or override in .dev.vars for local), then redeploy.
+    "ALLOWED_IPS": "78.96.154.27"
   },
   "d1_databases": [
     {
@@ -33,9 +38,12 @@
       "migrations_dir": "migrations"
     }
   ],
-  // CLIPS R2 binding omitted until R2 is enabled on the account and bucket radio-sala-clips exists:
-  // https://dash.cloudflare.com/4573861b0ac02e63887d692d4eea942b/r2
-  // Then add: "r2_buckets": [{ "binding": "CLIPS", "bucket_name": "radio-sala-clips" }],
+  "r2_buckets": [
+    {
+      "binding": "CLIPS",
+      "bucket_name": "radio-sala-clips"
+    }
+  ],
   "durable_objects": {
     "bindings": [
       {

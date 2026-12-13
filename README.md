@@ -22,7 +22,11 @@ Google Cloud Console (OAuth client) must allow:
 
 Keep the local origin `http://127.0.0.1:8787` and redirect `http://127.0.0.1:8787/api/auth/callback` for `wrangler dev`.
 
-R2 is not enabled on the Cloudflare account yet. After enabling R2 in the dashboard, create bucket `radio-sala-clips` and restore the `CLIPS` binding in `wrangler.jsonc`, then redeploy. Until then, DJ breaks stay on screen as text.
+## IP allowlist
+
+Every request (SPA, API, listen sockets, clip audio) must come from an IP in `vars.ALLOWED_IPS` in `wrangler.jsonc`. Cloudflare sets `CF-Connecting-IP`; anything else gets **403**.
+
+To add more IPs: edit `ALLOWED_IPS` to a comma-separated list (e.g. `"78.96.154.27,1.2.3.4"`), then redeploy. For local `wrangler dev`, put `ALLOWED_IPS=127.0.0.1,::1` in `.dev.vars` so it overrides the production value. This is separate from the Google email allowlist.
 
 ## Bindings
 
@@ -34,8 +38,9 @@ Secrets are names only. Put values in `.dev.vars` (see `.dev.vars.example`) for 
 | `GOOGLE_CLIENT_SECRET` | secret | Google OAuth client secret |
 | `SESSION_SECRET` | secret | HMAC key for the session cookie |
 | `YOUTUBE_API_KEY` | secret | YouTube Data API key |
+| `ALLOWED_IPS` | var | Comma-separated client IPs allowed to hit the site |
 | `DB` | D1 `radio-sala` | Allowlist, DJs, users, settings, tracks, stations |
-| `CLIPS` | R2 `radio-sala-clips` | Cached DJ speech (pending account R2 enable + bucket create) |
+| `CLIPS` | R2 `radio-sala-clips` | Cached DJ speech mp3s |
 | `AI` | Workers AI | Speech model `@cf/deepgram/aura-1`. Bound as `"ai": { "binding": "AI", "remote": true }` because there is no local simulator. `wrangler login` is required for `wrangler dev`. |
 | `STATION` | Durable Object `Station` | One object per live station |
 | `ASSETS` | static assets | The built Vue app |

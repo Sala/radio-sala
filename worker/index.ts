@@ -7,6 +7,7 @@ import {
   removeAllowedEmail,
 } from "./allowlist";
 import { bindingMessage, missingBindings } from "./bindings";
+import { clientIp, ipAllowed } from "./ip-gate";
 import { beginGoogleLogin, finishGoogleLogin, readSessionUser } from "./session";
 import { settingsFromBody, settingsFromRow, type SettingsRow } from "./settings";
 import { SPEECH_DEV_NOTE, SPEECH_MODEL, workersAi } from "./speech";
@@ -16,6 +17,15 @@ import type { DjRecord, SessionUser } from "./types";
 type AppContext = Context<{ Bindings: Env }>;
 
 const app = new Hono<{ Bindings: Env }>();
+
+app.use("*", async (c, next) => {
+  if (!ipAllowed(c.req.raw, c.env.ALLOWED_IPS)) {
+    const ip = clientIp(c.req.raw);
+    console.warn(JSON.stringify({ message: "ip blocked", ip: ip ?? "unknown", path: new URL(c.req.url).pathname }));
+    return c.json({ error: "This network is not allowed to open Radio Sala." }, 403);
+  }
+  await next();
+});
 
 function cookieFlags(requestUrl: string): { httpOnly: true; secure: boolean; sameSite: "Lax"; path: "/" } {
   return {
@@ -88,8 +98,6 @@ app.onError((error, c) => {
   }));
   return c.json({ error: "Radio Sala hit an error and stopped this request." }, 500);
 });
-
-app.notFound((c) => c.json({ error: "No route for that." }, 404));
 
 app.get("/api/status", async (c) => {
   const missing = missingBindings(c.env);
@@ -384,14 +392,7 @@ app.get("/api/listen/:id/audio", async (c) => {
   if (!clock || clock.item.kind !== "break" || !clock.item.clipKey) {
     return c.json({ error: "No DJ clip is on right now." }, 404);
   }
-  const clips = (c.env as Env & { CLIPS?: R2Bucket }).CLIPS;
-  if (!clips) {
-    return c.json({
-      error: "DJ clip storage is not configured yet.",
-      speechNote: clock.item.speechNote ?? SPEECH_DEV_NOTE,
-    }, 503);
-  }
-  const object = await clips.get(clock.item.clipKey);
+  const object = await c.env.CLIPS.get(clock.item.clipKey);
   if (!object) {
     return c.json({
       error: "The clip is not in R2.",
@@ -418,6 +419,13 @@ app.get("/api/listen/:id/socket", async (c) => {
     return c.json({ error: "This route is the listen socket." }, 426);
   }
   return c.env.STATION.getByName(id).fetch(socketRequest(c.req.raw, "guest", ""));
+});
+
+app.all("*", (c) => {
+  if (new URL(c.req.url).pathname.startsWith("/api/")) {
+    return c.json({ error: "No route for that." }, 404);
+  }
+  return c.env.ASSETS.fetch(c.req.raw);
 });
 
 export { Station } from "./station";
