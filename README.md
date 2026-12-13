@@ -25,7 +25,7 @@ Secrets are names only. Put values in `.dev.vars` (see `.dev.vars.example`) for 
 | `YOUTUBE_API_KEY` | secret | YouTube Data API key |
 | `DB` | D1 `radio-sala` | Allowlist, DJs, users, settings, tracks, stations |
 | `CLIPS` | R2 `radio-sala-clips` | Cached DJ speech |
-| `AI` | Workers AI | Speech model `@cf/deepgram/aura-1`. Commented out of `wrangler.jsonc` because the binding has no local simulator and would stop `wrangler dev` without a Cloudflare login. Uncomment `"ai": { "binding": "AI", "remote": true }` after `wrangler login`. |
+| `AI` | Workers AI | Speech model `@cf/deepgram/aura-1`. Bound as `"ai": { "binding": "AI", "remote": true }` because there is no local simulator. `wrangler login` is required for `wrangler dev`. |
 | `STATION` | Durable Object `Station` | One object per live station |
 | `ASSETS` | static assets | The built Vue app |
 
@@ -41,7 +41,7 @@ Allowed sign-in is seeded as `scorbaciufermecat@gmail.com`. The DJs seeded in D1
 
 ## Speech
 
-DJ speech calls Workers AI model `@cf/deepgram/aura-1` and stores the mp3 in the R2 binding `CLIPS`. No other voice provider is configured. The `AI` binding is commented out so this local server starts without a Cloudflare API token. The call is still in `worker/speech.ts`. Uncomment the binding after `wrangler login` when you want audio. Until that call returns audio, a break stays on screen as text.
+DJ speech calls Workers AI model `@cf/deepgram/aura-1` and stores the mp3 in the R2 binding `CLIPS`. No other voice provider is configured. The `AI` binding is remote (`remote: true`) so `wrangler login` is required for local speech. If synthesis fails, the break stays on screen as text with a clear error note.
 
 Breaks can use Wikipedia's on-this-day feed, a Wikipedia or MusicBrainz note about the real artist, Open-Meteo for the city in settings, and GDELT headlines for world, Romania, or music. If a source does not answer, the screen says so and the DJ does not invent the missing fact.
 

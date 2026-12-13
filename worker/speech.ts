@@ -1,7 +1,7 @@
 export const SPEECH_MODEL = "@cf/deepgram/aura-1" as const;
 
 export const SPEECH_DEV_NOTE =
-  "DJ speech calls Workers AI model @cf/deepgram/aura-1 and stores the mp3 in the R2 binding CLIPS. No other voice provider is configured. Workers AI has no local simulator, so the AI binding is left commented out in wrangler.jsonc and `wrangler dev` can start without a Cloudflare API token. The call is wired. After wrangler login, uncomment the ai binding to turn speech on. Until that call returns audio, the break stays on screen as text and nothing is synthesized in its place.";
+  "DJ speech uses Workers AI model @cf/deepgram/aura-1 and caches mp3 clips in the R2 binding CLIPS. If synthesis fails, the break stays on screen as text.";
 
 const AURA_SPEAKERS = [
   "angus",
@@ -24,8 +24,7 @@ async function sha256Hex(value: string): Promise<string> {
 }
 
 export function workersAi(env: Env): Ai | null {
-  const candidate = env as Env & { AI?: Ai };
-  return candidate.AI ?? null;
+  return env.AI ?? null;
 }
 
 export async function spokenClip(
@@ -36,7 +35,7 @@ export async function spokenClip(
 ): Promise<{ clipKey: string | null; note: string | null }> {
   const ai = workersAi(env);
   if (!ai) {
-    return { clipKey: null, note: `${SPEECH_DEV_NOTE} The AI binding is unset.` };
+    return { clipKey: null, note: "DJ speech failed: the Workers AI binding is missing. The break text is still on screen." };
   }
   const key = `clips/${djId}/${await sha256Hex(`${SPEECH_MODEL}\n${speaker}\n${text}`)}`;
   try {
@@ -44,7 +43,7 @@ export async function spokenClip(
     if (cached) return { clipKey: key, note: null };
   } catch (error) {
     const message = error instanceof Error ? error.message : "R2 read failed";
-    return { clipKey: null, note: `${SPEECH_DEV_NOTE} R2 binding CLIPS could not be read (${message}).` };
+    return { clipKey: null, note: `DJ speech failed: could not read R2 CLIPS (${message}). The break text is still on screen.` };
   }
 
   try {
@@ -52,7 +51,7 @@ export async function spokenClip(
     if (!speakerId) {
       return {
         clipKey: null,
-        note: `${SPEECH_DEV_NOTE} Speaker "${speaker}" is not an Aura speaker, so no audio was requested.`,
+        note: `DJ speech failed: speaker "${speaker}" is not an Aura voice. The break text is still on screen.`,
       };
     }
     const result = await ai.run(
@@ -62,18 +61,21 @@ export async function spokenClip(
     );
     if (!result.ok) {
       const detail = (await result.text()).replace(/\s+/g, " ").slice(0, 180);
-      return { clipKey: null, note: `${SPEECH_DEV_NOTE} ${SPEECH_MODEL} returned ${result.status}${detail ? `: ${detail}` : ""}.` };
+      return {
+        clipKey: null,
+        note: `DJ speech failed: ${SPEECH_MODEL} returned ${result.status}${detail ? `: ${detail}` : ""}. The break text is still on screen.`,
+      };
     }
     const contentType = result.headers.get("content-type") ?? "audio/mpeg";
     const bytes = new Uint8Array(await result.arrayBuffer());
     if (bytes.byteLength < 100) {
-      return { clipKey: null, note: `${SPEECH_DEV_NOTE} ${SPEECH_MODEL} did not return audio.` };
+      return { clipKey: null, note: `DJ speech failed: ${SPEECH_MODEL} returned no audio. The break text is still on screen.` };
     }
     await env.CLIPS.put(key, bytes, { httpMetadata: { contentType } });
     return { clipKey: key, note: null };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Workers AI call failed";
     console.error(JSON.stringify({ message: "tts failed", model: SPEECH_MODEL, error: message }));
-    return { clipKey: null, note: `${SPEECH_DEV_NOTE} ${message}` };
+    return { clipKey: null, note: `DJ speech failed: ${message}. The break text is still on screen.` };
   }
 }

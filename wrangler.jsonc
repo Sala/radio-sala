@@ -5,10 +5,8 @@
   "compatibility_date": "2026-11-18",
   "compatibility_flags": ["nodejs_compat"],
   "upload_source_maps": true,
-  // Workers AI has no local simulator. Declaring the binding forces a remote
-  // session, and `wrangler dev` then requires a Cloudflare API token before
-  // the app can start. The speech call is in worker/speech.ts. After
-  // `wrangler login`, uncomment the block below to turn speech on:
+  // Workers AI has no local simulator, so this binding uses a remote session
+  // (`remote: true`). `wrangler login` is required before `wrangler dev`.
   "ai": { "binding": "AI", "remote": true },
   "observability": {
     "enabled": true,
