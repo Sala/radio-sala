@@ -1,5 +1,11 @@
 import { deleteCookie } from "hono/cookie";
 import { Hono, type Context } from "hono";
+import {
+  addAllowedEmail,
+  emailIsAllowed,
+  listAllowedEmails,
+  removeAllowedEmail,
+} from "./allowlist";
 import { bindingMessage, missingBindings } from "./bindings";
 import { beginGoogleLogin, finishGoogleLogin, readSessionUser } from "./session";
 import { settingsFromBody, settingsFromRow, type SettingsRow } from "./settings";
@@ -56,6 +62,10 @@ async function requireUser(c: AppContext): Promise<SessionUser | Response> {
   }
   const user = await readSessionUser(c);
   if (!user) return c.json({ error: "Google sign-in is required." }, 401);
+  if (!(await emailIsAllowed(c.env, user.email))) {
+    deleteCookie(c, "sala_session", cookieFlags(c.req.url));
+    return c.json({ error: "This Google account is not on the allowlist." }, 403);
+  }
   return user;
 }
 
@@ -176,6 +186,45 @@ app.put("/api/settings", async (c) => {
     )
     .run();
   return c.json({ favoriteDjIds: parsed.favoriteDjIds, ...parsed.break });
+});
+
+app.get("/api/allowlist", async (c) => {
+  const user = await requireUser(c);
+  if (user instanceof Response) return user;
+  const emails = await listAllowedEmails(c.env);
+  return c.json({ emails, rule: "At least one allowed email must remain so someone can still sign in." });
+});
+
+app.post("/api/allowlist", async (c) => {
+  const user = await requireUser(c);
+  if (user instanceof Response) return user;
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Send a JSON object with an email." }, 400);
+  }
+  const email = body && typeof body === "object" ? (body as { email?: unknown }).email : undefined;
+  const added = await addAllowedEmail(c.env, typeof email === "string" ? email : "");
+  if (!added.ok) return c.json({ error: added.error }, added.status);
+  const emails = await listAllowedEmails(c.env);
+  return c.json({ email: added.email, emails }, 201);
+});
+
+app.delete("/api/allowlist", async (c) => {
+  const user = await requireUser(c);
+  if (user instanceof Response) return user;
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Send a JSON object with an email." }, 400);
+  }
+  const email = body && typeof body === "object" ? (body as { email?: unknown }).email : undefined;
+  const removed = await removeAllowedEmail(c.env, typeof email === "string" ? email : "");
+  if (!removed.ok) return c.json({ error: removed.error }, removed.status);
+  const emails = await listAllowedEmails(c.env);
+  return c.json({ email: removed.email, emails });
 });
 
 app.get("/api/catalog/emotions", async (c) => {

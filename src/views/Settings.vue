@@ -24,17 +24,29 @@ export default {
       saved: "",
       speechNote: "",
       busy: false,
+      allowedEmails: [],
+      allowlistRule: "",
+      newAllowedEmail: "",
+      allowlistBusy: false,
+      allowlistMessage: "",
+      allowlistProblem: "",
     };
+  },
+  computed: {
+    canRemoveAllowed() {
+      return this.allowedEmails.length > 1;
+    },
   },
   mounted() {
     this.load();
   },
   methods: {
     async load() {
-      const [djs, settings, status] = await Promise.all([
+      const [djs, settings, status, allowlist] = await Promise.all([
         requestJson("/api/djs"),
         requestJson("/api/settings"),
         requestJson("/api/status"),
+        requestJson("/api/allowlist"),
       ]);
       if (!djs.ok || !settings.ok) {
         const failed = !djs.ok ? djs : settings;
@@ -55,6 +67,15 @@ export default {
         eventsScope: settings.body.eventsScope,
       };
       this.speechNote = status.body && status.body.speechNote ? status.body.speechNote : "";
+      if (!allowlist.ok) {
+        this.allowlistProblem = allowlist.body && allowlist.body.error
+          ? allowlist.body.error
+          : "The allowlist did not load.";
+        return;
+      }
+      this.allowedEmails = allowlist.body.emails || [];
+      this.allowlistRule = allowlist.body.rule || "";
+      this.allowlistProblem = "";
     },
     toggleDj(id, checked) {
       const next = this.form.favoriteDjIds.filter((djId) => djId !== id);
@@ -79,6 +100,47 @@ export default {
         return;
       }
       this.saved = "Saved. This applies to the next station you start.";
+    },
+    async addAllowedEmail() {
+      this.allowlistProblem = "";
+      this.allowlistMessage = "";
+      this.allowlistBusy = true;
+      const result = await requestJson("/api/allowlist", {
+        method: "POST",
+        body: JSON.stringify({ email: this.newAllowedEmail }),
+      });
+      this.allowlistBusy = false;
+      if (!result.ok) {
+        this.allowlistProblem = result.body && result.body.error
+          ? result.body.error
+          : "That email was not added.";
+        return;
+      }
+      this.allowedEmails = result.body.emails || [];
+      this.newAllowedEmail = "";
+      this.allowlistMessage = `${result.body.email} can sign in now.`;
+    },
+    async removeAllowedEmail(email) {
+      this.allowlistProblem = "";
+      this.allowlistMessage = "";
+      if (!this.canRemoveAllowed) {
+        this.allowlistProblem = "Keep at least one allowed email so someone can still sign in.";
+        return;
+      }
+      this.allowlistBusy = true;
+      const result = await requestJson("/api/allowlist", {
+        method: "DELETE",
+        body: JSON.stringify({ email }),
+      });
+      this.allowlistBusy = false;
+      if (!result.ok) {
+        this.allowlistProblem = result.body && result.body.error
+          ? result.body.error
+          : "That email was not removed.";
+        return;
+      }
+      this.allowedEmails = result.body.emails || [];
+      this.allowlistMessage = `${result.body.email} can no longer sign in.`;
     },
   },
 };
@@ -132,6 +194,46 @@ export default {
     </form>
     <p v-if="saved" class="saved">{{ saved }}</p>
     <p v-if="problem" class="problem">{{ problem }}</p>
+
+    <section class="allowlist">
+      <h2>Allowed Google emails</h2>
+      <p class="hint">Only these accounts can sign in and change settings. Share links stay public and listen-only.</p>
+      <p v-if="allowlistRule" class="hint">{{ allowlistRule }}</p>
+      <ul v-if="allowedEmails.length" class="allowlist-list">
+        <li v-for="entry in allowedEmails" :key="entry.email">
+          <span>{{ entry.email }}</span>
+          <button
+            type="button"
+            class="mood"
+            :disabled="allowlistBusy || !canRemoveAllowed"
+            @click="removeAllowedEmail(entry.email)"
+          >
+            Remove
+          </button>
+        </li>
+      </ul>
+      <p v-else class="hint">No emails are on the allowlist yet.</p>
+      <form class="allowlist-add" @submit.prevent="addAllowedEmail">
+        <label for="allowed-email">Add email</label>
+        <div class="opener">
+          <input
+            id="allowed-email"
+            v-model="newAllowedEmail"
+            type="email"
+            maxlength="254"
+            autocomplete="email"
+            placeholder="name@example.com"
+            :disabled="allowlistBusy"
+          />
+          <button type="submit" :disabled="allowlistBusy || !newAllowedEmail.trim()">
+            {{ allowlistBusy ? "Working…" : "Add" }}
+          </button>
+        </div>
+      </form>
+      <p v-if="allowlistMessage" class="saved">{{ allowlistMessage }}</p>
+      <p v-if="allowlistProblem" class="problem">{{ allowlistProblem }}</p>
+    </section>
+
     <p v-if="speechNote" class="dev-note">{{ speechNote }}</p>
   </section>
 </template>

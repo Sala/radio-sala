@@ -150,6 +150,25 @@ h2 { font-size: 1rem; letter-spacing: 0.08em; text-transform: uppercase; color: 
 .listen-kicker { margin-bottom: 0.75rem; }
 .page { display: grid; gap: 1rem; }
 .tuning { color: var(--muted); }
+.settings .allowlist { margin-top: 1.75rem; }
+.allowlist-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+.allowlist-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.65rem 0.8rem;
+}
+.allowlist-add { margin-top: 0.85rem; }
 
 @media (max-width: 720px) {
   .mark { font-size: 2.4rem; }

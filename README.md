@@ -37,7 +37,7 @@ The D1 `database_id` in `wrangler.jsonc` is a local placeholder. Replace it with
 
 The gate loads and names any unset secret. A share link opens the listen-only route. Sign-in, settings, starting a station, YouTube search, and DJ speech wait until the binding they need is present. A missing key is shown on the screen. It does not throw a blank error.
 
-Allowed sign-in is seeded as `scorbaciufermecat@gmail.com`. The DJs seeded in D1 are Vinnie Vega, Rosa Marquez, and Miles Crowe.
+Allowed sign-in is seeded as `scorbaciufermecat@gmail.com`. Signed-in allowlisted users can add and remove emails in Settings. The last remaining allowed email cannot be removed, so the station cannot lock everyone out. The DJs seeded in D1 are Vinnie Vega, Rosa Marquez, and Miles Crowe.
 
 ## Speech
 

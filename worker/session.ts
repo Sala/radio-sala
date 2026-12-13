@@ -1,5 +1,6 @@
 import { getCookie, setCookie } from "hono/cookie";
 import type { Context } from "hono";
+import { emailIsAllowed } from "./allowlist";
 import { missingBindings } from "./bindings";
 import type { SessionUser } from "./types";
 
@@ -199,8 +200,7 @@ export async function finishGoogleLogin(c: AppContext): Promise<Response> {
     home.searchParams.set("error", "auth");
     return c.redirect(home.toString());
   }
-  const allowed = await c.env.DB.prepare("SELECT email FROM allowed_emails WHERE email = ?").bind(email).first();
-  if (!allowed) {
+  if (!(await emailIsAllowed(c.env, email))) {
     home.searchParams.set("error", "not-allowed");
     return c.redirect(home.toString());
   }
