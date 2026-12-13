@@ -277,6 +277,20 @@ function voiceScript(djId: string, song: TrackRecord, topic: TopicPick | null): 
     if (!topic) return `No sourced trivia came back, so this is only the song. Then ${record}. That is the announcement.`;
     return `${topic.line} Then ${record}. That is the announcement.`;
   }
+  if (djId === "delia-frost") {
+    if (!topic) return `Radio Sala overnight. Keep still. Next is ${record}.`;
+    return `Radio Sala overnight. ${topic.line} File that away. Next is ${record}.`;
+  }
+  if (djId === "kai-rivera") {
+    if (!topic) return `Alright, Radio Sala, stay with me. Coming up hard: ${record}. Let's go.`;
+    return `Alright, Radio Sala, stay with me. ${topic.line} And right behind it: ${record}. Let's go.`;
+  }
+  if (djId === "june-holloway") {
+    if (!topic) {
+      return `Hey now, you're still on Radio Sala with June. Ease into this next one: ${song.title}, by ${song.artist}.`;
+    }
+    return `Hey now, you're still on Radio Sala with June. ${topic.line} Ease into ${song.title}, by ${song.artist}.`;
+  }
   if (!topic) return `Next, ${record}.`;
   return `${topic.line} Next, ${record}.`;
 }

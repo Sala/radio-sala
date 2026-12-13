@@ -46,7 +46,10 @@ async function listDjs(env: Env): Promise<DjRecord[]> {
        WHEN 'vinnie-vega' THEN 1
        WHEN 'rosa-marquez' THEN 2
        WHEN 'miles-crowe' THEN 3
-       ELSE 4
+       WHEN 'delia-frost' THEN 4
+       WHEN 'kai-rivera' THEN 5
+       WHEN 'june-holloway' THEN 6
+       ELSE 7
      END`,
   ).all<DjRecord>();
   return listed.results;

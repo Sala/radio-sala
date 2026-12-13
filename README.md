@@ -48,7 +48,7 @@ Production D1 is `radio-sala` (`1921bd55-76bf-4f1a-a1f2-00ea69a2b068`). Local `w
 
 The gate loads and names any unset secret. A share link opens the listen-only route. Sign-in, settings, starting a station, YouTube search, and DJ speech wait until the binding they need is present. A missing key is shown on the screen. It does not throw a blank error.
 
-Allowed sign-in is seeded as `scorbaciufermecat@gmail.com`. Signed-in allowlisted users can add and remove emails in Settings. The last remaining allowed email cannot be removed, so the station cannot lock everyone out. The DJs seeded in D1 are Vinnie Vega, Rosa Marquez, and Miles Crowe.
+Allowed sign-in is seeded as `scorbaciufermecat@gmail.com`. Signed-in allowlisted users can add and remove emails in Settings. The last remaining allowed email cannot be removed, so the station cannot lock everyone out. The DJs seeded in D1 are Vinnie Vega, Rosa Marquez, Miles Crowe, Delia Frost, Kai Rivera, and June Holloway. Favorites in Settings choose who appears on the start screen.
 
 ## Speech
 
