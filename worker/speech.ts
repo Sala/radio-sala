@@ -37,9 +37,16 @@ export async function spokenClip(
   if (!ai) {
     return { clipKey: null, note: "DJ speech failed: the Workers AI binding is missing. The break text is still on screen." };
   }
+  const clips = (env as Env & { CLIPS?: R2Bucket }).CLIPS;
+  if (!clips) {
+    return {
+      clipKey: null,
+      note: "DJ speech failed: R2 binding CLIPS is not configured yet. The break text is still on screen.",
+    };
+  }
   const key = `clips/${djId}/${await sha256Hex(`${SPEECH_MODEL}\n${speaker}\n${text}`)}`;
   try {
-    const cached = await env.CLIPS.get(key);
+    const cached = await clips.get(key);
     if (cached) return { clipKey: key, note: null };
   } catch (error) {
     const message = error instanceof Error ? error.message : "R2 read failed";
@@ -71,7 +78,7 @@ export async function spokenClip(
     if (bytes.byteLength < 100) {
       return { clipKey: null, note: `DJ speech failed: ${SPEECH_MODEL} returned no audio. The break text is still on screen.` };
     }
-    await env.CLIPS.put(key, bytes, { httpMetadata: { contentType } });
+    await clips.put(key, bytes, { httpMetadata: { contentType } });
     return { clipKey: key, note: null };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Workers AI call failed";

@@ -381,7 +381,14 @@ app.get("/api/listen/:id/audio", async (c) => {
   if (!clock || clock.item.kind !== "break" || !clock.item.clipKey) {
     return c.json({ error: "No DJ clip is on right now." }, 404);
   }
-  const object = await c.env.CLIPS.get(clock.item.clipKey);
+  const clips = (c.env as Env & { CLIPS?: R2Bucket }).CLIPS;
+  if (!clips) {
+    return c.json({
+      error: "DJ clip storage is not configured yet.",
+      speechNote: clock.item.speechNote ?? SPEECH_DEV_NOTE,
+    }, 503);
+  }
+  const object = await clips.get(clock.item.clipKey);
   if (!object) {
     return c.json({
       error: "The clip is not in R2.",

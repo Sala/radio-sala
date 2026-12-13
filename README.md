@@ -13,6 +13,17 @@ Open http://127.0.0.1:8787
 
 `npm run dev` applies the D1 migration to the local database, builds the Vue app into `dist/`, and starts `wrangler dev` on port 8787. This does not deploy.
 
+Production Worker: https://radio-sala.scorbaciufermecat.workers.dev
+
+Google Cloud Console (OAuth client) must allow:
+
+- Authorized JavaScript origin: `https://radio-sala.scorbaciufermecat.workers.dev`
+- Authorized redirect URI: `https://radio-sala.scorbaciufermecat.workers.dev/api/auth/callback`
+
+Keep the local origin `http://127.0.0.1:8787` and redirect `http://127.0.0.1:8787/api/auth/callback` for `wrangler dev`.
+
+R2 is not enabled on the Cloudflare account yet. After enabling R2 in the dashboard, create bucket `radio-sala-clips` and restore the `CLIPS` binding in `wrangler.jsonc`, then redeploy. Until then, DJ breaks stay on screen as text.
+
 ## Bindings
 
 Secrets are names only. Put values in `.dev.vars` (see `.dev.vars.example`) for local Wrangler. For a later deploy, use `wrangler secret put`. Do not write the values into the repo.
@@ -24,14 +35,14 @@ Secrets are names only. Put values in `.dev.vars` (see `.dev.vars.example`) for 
 | `SESSION_SECRET` | secret | HMAC key for the session cookie |
 | `YOUTUBE_API_KEY` | secret | YouTube Data API key |
 | `DB` | D1 `radio-sala` | Allowlist, DJs, users, settings, tracks, stations |
-| `CLIPS` | R2 `radio-sala-clips` | Cached DJ speech |
+| `CLIPS` | R2 `radio-sala-clips` | Cached DJ speech (pending account R2 enable + bucket create) |
 | `AI` | Workers AI | Speech model `@cf/deepgram/aura-1`. Bound as `"ai": { "binding": "AI", "remote": true }` because there is no local simulator. `wrangler login` is required for `wrangler dev`. |
 | `STATION` | Durable Object `Station` | One object per live station |
 | `ASSETS` | static assets | The built Vue app |
 
 Google's redirect URI for this local server is `http://127.0.0.1:8787/api/auth/callback`.
 
-The D1 `database_id` in `wrangler.jsonc` is a local placeholder. Replace it with the id from `wrangler d1 create radio-sala` before any deploy.
+Production D1 is `radio-sala` (`1921bd55-76bf-4f1a-a1f2-00ea69a2b068`). Local `wrangler dev` still uses a local SQLite file.
 
 ## What works before the secrets are set
 

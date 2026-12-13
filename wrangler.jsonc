@@ -29,18 +29,13 @@
     {
       "binding": "DB",
       "database_name": "radio-sala",
-      // Local placeholder. `wrangler dev` uses a local SQLite file.
-      // Replace this with the id from `wrangler d1 create radio-sala` before any deploy.
-      "database_id": "b7c2a1e0-6f4d-4a1e-9c3b-8d5e2f7a1c04",
+      "database_id": "1921bd55-76bf-4f1a-a1f2-00ea69a2b068",
       "migrations_dir": "migrations"
     }
   ],
-  "r2_buckets": [
-    {
-      "binding": "CLIPS",
-      "bucket_name": "radio-sala-clips"
-    }
-  ],
+  // CLIPS R2 binding omitted until R2 is enabled on the account and bucket radio-sala-clips exists:
+  // https://dash.cloudflare.com/4573861b0ac02e63887d692d4eea942b/r2
+  // Then add: "r2_buckets": [{ "binding": "CLIPS", "bucket_name": "radio-sala-clips" }],
   "durable_objects": {
     "bindings": [
       {
