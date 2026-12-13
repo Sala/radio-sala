@@ -1,4 +1,4 @@
-import { fetchJson } from "./remote";
+import { fetchJson, fetchText } from "./remote";
 import type { BreakSettings, TrackRecord } from "./types";
 
 export type BreakFacts = {
@@ -6,6 +6,11 @@ export type BreakFacts = {
   durationSeconds: number;
   topics: string[];
   sourceNotes: string[];
+};
+
+type TopicPick = {
+  id: string;
+  line: string;
 };
 
 const WEATHER_PHRASES: Record<number, string> = {
@@ -73,6 +78,17 @@ function firstSentence(value: string, limit: number): string {
   return `${(lastSpace > 40 ? cut.slice(0, lastSpace) : cut).trim()}.`;
 }
 
+function shuffleInPlace<T>(items: T[]): T[] {
+  for (let index = items.length - 1; index > 0; index -= 1) {
+    const roll = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+    const swap = roll % (index + 1);
+    const current = items[index];
+    items[index] = items[swap]!;
+    items[swap] = current!;
+  }
+  return items;
+}
+
 async function todayFact(notes: string[]): Promise<string | null> {
   const now = new Date();
   const month = String(now.getUTCMonth() + 1).padStart(2, "0");
@@ -92,6 +108,11 @@ async function todayFact(notes: string[]): Promise<string | null> {
   return `On this date in ${event.year}, ${firstSentence(event.text, 180)}`;
 }
 
+function looksLikeMusician(extract: string): boolean {
+  return /\b(band|singer|rapper|musician|dj|duo|trio|quartet|group|songwriter|composer|vocalist|artist|guitarist|drummer|producer)\b/i
+    .test(extract);
+}
+
 async function songFact(artist: string, notes: string[]): Promise<string | null> {
   const wiki = await fetchJson(
     `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(artist.replaceAll(" ", "_"))}`,
@@ -99,7 +120,12 @@ async function songFact(artist: string, notes: string[]): Promise<string | null>
   if (wiki.ok) {
     const page = wiki.body as { type?: string; extract?: string; title?: string };
     const extract = page.extract ? firstSentence(page.extract, 220) : "";
-    if (page.type === "standard" && extract && !/may refer to/i.test(extract)) {
+    if (
+      page.type === "standard"
+      && extract
+      && !/may refer to/i.test(extract)
+      && looksLikeMusician(extract)
+    ) {
       return `Wikipedia says: ${extract}`;
     }
   } else {
@@ -114,7 +140,10 @@ async function songFact(artist: string, notes: string[]): Promise<string | null>
   }
   const artists = (brainz.body as { artists?: Array<{ name?: string; type?: string; disambiguation?: string }> }).artists ?? [];
   const match = artists.find((entry) => entry.name?.toLowerCase() === artist.toLowerCase()) ?? artists[0];
-  if (!match?.name || !match.type) return null;
+  if (!match?.name || !match.type) {
+    notes.push(`No MusicBrainz artist match for ${artist}.`);
+    return null;
+  }
   const aside = match.disambiguation ? `, ${plainText(match.disambiguation)}` : "";
   return `MusicBrainz lists ${match.name} as a ${match.type}${aside}.`;
 }
@@ -157,6 +186,60 @@ async function weatherFact(city: string, notes: string[]): Promise<string | null
   return `Open-Meteo has ${where} at ${Math.round(current.temperature_2m)}°C, ${phrase}${wind}.`;
 }
 
+function rssTitles(xml: string): string[] {
+  const titles: string[] = [];
+  for (const item of xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
+    const block = item[0];
+    const cdata = block.match(/<title[^>]*>\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*<\/title>/i);
+    const plain = block.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const raw = cdata?.[1] ?? plain?.[1];
+    if (!raw) continue;
+    const title = plainText(raw);
+    if (title && !/^\s*BBC\s/i.test(title)) titles.push(title);
+  }
+  return titles;
+}
+
+async function rssHeadline(
+  scope: BreakSettings["eventsScope"],
+  notes: string[],
+): Promise<string | null> {
+  const feeds: Record<BreakSettings["eventsScope"], { url: string; label: string; prefer?: RegExp }> = {
+    world: {
+      url: "https://feeds.bbci.co.uk/news/world/rss.xml",
+      label: "BBC World",
+    },
+    romania: {
+      url: "https://feeds.bbci.co.uk/news/world/europe/rss.xml",
+      label: "BBC Europe",
+      prefer: /romania|romanian|bucharest|chi[sş]in[aă]u/i,
+    },
+    music: {
+      url: "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
+      label: "BBC Entertainment & Arts",
+      prefer: /music|song|album|concert|band|singer|rapper|tour|festival/i,
+    },
+  };
+  const feed = feeds[scope];
+  const result = await fetchText(feed.url, undefined, 12000);
+  if (!result.ok) {
+    notes.push(`${feed.label} RSS did not answer. ${result.error}`);
+    return null;
+  }
+  const titles = rssTitles(result.text);
+  if (titles.length === 0) {
+    notes.push(`${feed.label} RSS had no headlines.`);
+    return null;
+  }
+  const preferred = feed.prefer ? titles.find((title) => feed.prefer!.test(title)) : undefined;
+  const title = preferred ?? titles[0];
+  if (!title) return null;
+  if (scope === "romania" && feed.prefer && !feed.prefer.test(title)) {
+    notes.push(`${feed.label} had no Romania headline, so the DJ used the latest Europe headline instead.`);
+  }
+  return `${feed.label} reports: ${title}.`;
+}
+
 async function eventsFact(scope: BreakSettings["eventsScope"], notes: string[]): Promise<string | null> {
   const queries: Record<BreakSettings["eventsScope"], string> = {
     world: "sourcelang:english",
@@ -164,40 +247,63 @@ async function eventsFact(scope: BreakSettings["eventsScope"], notes: string[]):
     music: "(music OR concert OR album OR song) sourcelang:english",
   };
   const url = `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(queries[scope])}&mode=ArtList&maxrecords=3&format=json&sort=DateDesc`;
-  const result = await fetchJson(url);
-  if (!result.ok) {
-    notes.push(`GDELT did not answer for ${scope}. ${result.error}`);
-    return null;
-  }
-  const articles = (result.body as { articles?: Array<{ title?: string; domain?: string }> }).articles ?? [];
-  const article = articles.find((entry) => entry.title && entry.domain);
-  if (!article?.title || !article.domain) {
+  const result = await fetchJson(url, undefined, 20000);
+  if (result.ok) {
+    const articles = (result.body as { articles?: Array<{ title?: string; domain?: string }> }).articles ?? [];
+    const article = articles.find((entry) => entry.title && entry.domain);
+    if (article?.title && article.domain) {
+      return `${article.domain} reports: ${plainText(article.title)}.`;
+    }
     notes.push(`GDELT returned no ${scope} headline.`);
-    return null;
+  } else {
+    notes.push(`GDELT did not answer for ${scope}. ${result.error}`);
   }
-  return `${article.domain} reports: ${plainText(article.title)}.`;
+  return rssHeadline(scope, notes);
 }
 
-function voiceScript(
-  djId: string,
-  song: TrackRecord,
-  lines: string[],
-): string {
+function voiceScript(djId: string, song: TrackRecord, topic: TopicPick | null): string {
   const record = `${song.artist} — ${song.title}`;
   if (djId === "vinnie-vega") {
-    return [`You're on Radio Sala.`, `Next, ${record}.`, ...lines].join(" ");
+    if (!topic) return `You're on Radio Sala. Next, ${record}.`;
+    return `You're on Radio Sala. ${topic.line} Next, ${record}.`;
   }
   if (djId === "rosa-marquez") {
-    return [
-      `Stay with me a second. The next record is ${song.title}, and it's ${song.artist}.`,
-      ...lines.map((line) => `I want this one told straight: ${line}`),
-    ].join(" ");
+    if (!topic) {
+      return `Stay with me a second. The next record is ${song.title}, and it's ${song.artist}.`;
+    }
+    return `Stay with me a second. ${topic.line} Then we move into ${song.title} by ${song.artist}.`;
   }
   if (djId === "miles-crowe") {
-    const odd = lines.length > 0 ? lines.join(" ") : "No sourced trivia came back, so this is only the song.";
-    return `${odd} Then ${record}. That is the announcement.`;
+    if (!topic) return `No sourced trivia came back, so this is only the song. Then ${record}. That is the announcement.`;
+    return `${topic.line} Then ${record}. That is the announcement.`;
   }
-  return `Next, ${record}. ${lines.join(" ")}`;
+  if (!topic) return `Next, ${record}.`;
+  return `${topic.line} Next, ${record}.`;
+}
+
+async function enabledTopics(
+  settings: BreakSettings,
+  song: TrackRecord,
+  notes: string[],
+): Promise<TopicPick[]> {
+  const jobs: Array<Promise<TopicPick | null>> = [];
+  if (settings.topicToday) {
+    jobs.push(todayFact(notes).then((line) => (line ? { id: "today", line } : null)));
+  }
+  if (settings.topicNextSong) {
+    jobs.push(songFact(song.artist, notes).then((line) => (line ? { id: "the next song", line } : null)));
+  }
+  if (settings.topicWeather) {
+    jobs.push(weatherFact(settings.weatherCity, notes).then((line) => (line ? { id: "weather", line } : null)));
+  }
+  if (settings.topicEvents) {
+    jobs.push(eventsFact(settings.eventsScope, notes).then((line) => (line ? { id: "recent events", line } : null)));
+  }
+  if (jobs.length === 0) {
+    notes.push("Every break topic is off, so this break only names the next song.");
+  }
+  const settled = await Promise.all(jobs);
+  return settled.filter((item): item is TopicPick => item !== null);
 }
 
 export async function composeBreak(
@@ -206,38 +312,23 @@ export async function composeBreak(
   song: TrackRecord,
 ): Promise<BreakFacts> {
   const notes: string[] = [];
-  const gathered: { today?: string; song?: string; weather?: string; events?: string } = {};
-  const jobs: Array<Promise<void>> = [];
-  if (settings.topicToday) {
-    jobs.push(todayFact(notes).then((line) => { if (line) gathered.today = line; }));
+  const found = await enabledTopics(settings, song, notes);
+  const picked = found.length > 0 ? shuffleInPlace(found.slice())[0] ?? null : null;
+  if (found.length > 1) {
+    notes.push(`Chose ${picked?.id} from ${found.length} sourced topics for this break.`);
   }
-  if (settings.topicNextSong) {
-    jobs.push(songFact(song.artist, notes).then((line) => { if (line) gathered.song = line; }));
-  }
-  if (settings.topicWeather) {
-    jobs.push(weatherFact(settings.weatherCity, notes).then((line) => { if (line) gathered.weather = line; }));
-  }
-  if (settings.topicEvents) {
-    jobs.push(eventsFact(settings.eventsScope, notes).then((line) => { if (line) gathered.events = line; }));
-  }
-  await Promise.all(jobs);
-  const topics: string[] = [];
-  const lines: string[] = [];
-  const ordered: Array<[string, string | undefined]> = [
-    ["today", gathered.today],
-    ["the next song", gathered.song],
-    ["weather", gathered.weather],
-    ["recent events", gathered.events],
-  ];
-  for (const [topic, line] of ordered) {
-    if (!line) continue;
-    topics.push(topic);
-    lines.push(line);
+  if (found.length === 0 && (settings.topicToday || settings.topicNextSong || settings.topicWeather || settings.topicEvents)) {
+    notes.push("No enabled topic returned a sourced fact, so the DJ only names the next song.");
   }
 
   const budget = wordBudget(settings);
-  const script = trimToWords(voiceScript(djId, song, lines), budget.words);
+  const script = trimToWords(voiceScript(djId, song, picked), budget.words);
   const spokenWords = script.split(/\s+/).filter(Boolean).length;
   const durationSeconds = Math.max(4, Math.min(settings.breakMaxSeconds, Math.round(spokenWords / 2.4)));
-  return { script, durationSeconds, topics, sourceNotes: notes };
+  return {
+    script,
+    durationSeconds,
+    topics: picked ? [picked.id] : [],
+    sourceNotes: notes,
+  };
 }

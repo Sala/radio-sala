@@ -43,6 +43,6 @@ Allowed sign-in is seeded as `scorbaciufermecat@gmail.com`. The DJs seeded in D1
 
 DJ speech calls Workers AI model `@cf/deepgram/aura-1` and stores the mp3 in the R2 binding `CLIPS`. No other voice provider is configured. The `AI` binding is remote (`remote: true`) so `wrangler login` is required for local speech. If synthesis fails, the break stays on screen as text with a clear error note.
 
-Breaks can use Wikipedia's on-this-day feed, a Wikipedia or MusicBrainz note about the real artist, Open-Meteo for the city in settings, and GDELT headlines for world, Romania, or music. If a source does not answer, the screen says so and the DJ does not invent the missing fact.
+Breaks pick one enabled topic per break. Sources are Wikipedia's on-this-day feed, a Wikipedia or MusicBrainz note about the real artist, Open-Meteo for the city in settings, and GDELT headlines for world, Romania, or music, with BBC RSS as a fallback when GDELT is rate-limited. If a source does not answer, the screen says so and the DJ does not invent the missing fact.
 
 Songs kept from YouTube are public, embeddable, in the music category, and between 1.5 and 7 minutes. Age-restricted videos, region-restricted videos, YouTube Topic art tracks, and mixes are dropped. If the player still refuses one, the host or a listener skips to the next candidate. The start screen picks one song, from a mood or a lookup. Later tracks follow that song: another by the same artist, then a related mood, not more results for the words that found the first one.

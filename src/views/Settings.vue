@@ -119,10 +119,10 @@ export default {
         <label class="check"><input v-model="form.topicNextSong" type="checkbox" /> <span>Trivia about the next song or artist, from the real title and artist</span></label>
         <label class="check"><input v-model="form.topicWeather" type="checkbox" /> <span>Weather for a city, from Open-Meteo</span></label>
         <label for="city">City</label>
-        <input id="city" v-model="form.weatherCity" maxlength="80" autocomplete="address-level2" />
-        <label class="check"><input v-model="form.topicEvents" type="checkbox" /> <span>Recent events, from GDELT headlines</span></label>
+        <input id="city" v-model="form.weatherCity" maxlength="80" autocomplete="address-level2" :disabled="!form.topicWeather" />
+        <label class="check"><input v-model="form.topicEvents" type="checkbox" /> <span>Recent events, from GDELT or BBC headlines</span></label>
         <label for="scope">Events scope</label>
-        <select id="scope" v-model="form.eventsScope">
+        <select id="scope" v-model="form.eventsScope" :disabled="!form.topicEvents">
           <option value="world">World</option>
           <option value="romania">Romania</option>
           <option value="music">Music</option>

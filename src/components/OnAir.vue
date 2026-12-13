@@ -54,6 +54,14 @@ export default {
       if (this.clock.item.kind === "break") return "DJ break";
       return this.clock.item.artist;
     },
+    breakTopics() {
+      if (!this.clock || this.clock.item.kind !== "break") return [];
+      return Array.isArray(this.clock.item.topics) ? this.clock.item.topics : [];
+    },
+    breakNotes() {
+      if (!this.clock || this.clock.item.kind !== "break") return [];
+      return Array.isArray(this.clock.item.sourceNotes) ? this.clock.item.sourceNotes : [];
+    },
     playedSongs() {
       if (!this.clock || !Array.isArray(this.clock.played)) return [];
       return this.clock.played;
@@ -232,8 +240,20 @@ export default {
     />
     <div v-else class="break-card">
       <p class="script">{{ clock.item.script }}</p>
+      <p v-if="breakTopics.length" class="topics">Topic: {{ breakTopics.join(", ") }}</p>
+      <button
+        v-if="!listenOnly && clock.item.audioPath"
+        type="button"
+        class="mood"
+        @click="toggleBreak"
+      >
+        {{ clock.status === "playing" ? "Pause break" : "Play break" }}
+      </button>
       <p v-if="!clock.item.audioPath && clock.item.speechNote" class="dev-note">{{ clock.item.speechNote }}</p>
-      <p v-if="audioBlocked && clock.item.audioPath" class="problem">The browser is holding the DJ clip. Press play on this page.</p>
+      <p v-if="audioBlocked && clock.item.audioPath" class="problem">The browser is holding the DJ clip. Press Play break on this page.</p>
+      <ul v-if="breakNotes.length" class="source-notes">
+        <li v-for="(note, index) in breakNotes" :key="index">{{ note }}</li>
+      </ul>
     </div>
     <audio ref="breakAudio" preload="auto"></audio>
     <section class="played">
